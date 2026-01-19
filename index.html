@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>대학 정보 검색 프로그램</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f8f9fa;
+        }
+        .header-section {
+            background: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%);
+            color: white;
+            padding: 2rem 0;
+            margin-bottom: 2rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .card {
+            border: none;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            transition: transform 0.2s;
+        }
+        .nav-tabs .nav-link {
+            color: #495057;
+            font-weight: 500;
+        }
+        .nav-tabs .nav-link.active {
+            color: #0d6efd;
+            border-bottom: 3px solid #0d6efd;
+            font-weight: 700;
+        }
+        .table-responsive {
+            max-height: 600px;
+            overflow-y: auto;
+        }
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+        }
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="loading-overlay">
+        <div class="text-center">
+            <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <h4 class="mt-3">데이터를 불러오는 중입니다...</h4>
+            <p class="text-muted">파일 크기에 따라 시간이 걸릴 수 있습니다.</p>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <div class="header-section text-center">
+        <div class="container">
+            <h1 class="fw-bold">대학 학과 정보 검색</h1>
+            <p class="lead mb-0">전국 대학교 학과 및 취업 관련 정보 조회 시스템</p>
+        </div>
+    </div>
+
+    <div class="container mb-5">
+        
+        <!-- File Input (Backup) -->
+        <div id="fileInputSection" class="card p-4 mb-4 hidden">
+            <div class="alert alert-warning">
+                <h5 class="alert-heading"><i class="bi bi-exclamation-triangle"></i> 데이터 파일 로드 필요</h5>
+                <p>자동으로 데이터 파일을 불러오지 못했습니다. (브라우저 보안 정책 등)</p>
+                <p class="mb-0">아래 버튼을 눌러 <strong>university_data.csv</strong> 파일을 직접 선택해주세요.</p>
+            </div>
+            <input type="file" id="csvFileInput" class="form-control" accept=".csv">
+        </div>
+
+        <!-- Main Controls -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <label for="regionSelect" class="form-label fw-bold">지역 선택 (필수)</label>
+                <select id="regionSelect" class="form-select form-select-lg">
+                    <option value="" selected disabled>지역을 선택하세요</option>
+                    <!-- Options populated by JS -->
+                </select>
+            </div>
+            <div class="col-md-8 d-flex align-items-end">
+                <div class="text-muted small">
+                    * 검색 기능을 사용하려면 먼저 지역을 선택해야 합니다.<br>
+                    * 데이터 출처: 한국대학교육협의회 (2025.01.08 기준)
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <ul class="nav nav-tabs mb-4" id="myTab" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="tab1-tab" data-bs-toggle="tab" data-bs-target="#tab1" type="button" role="tab" aria-selected="true">
+                    🏫 지역별 대학 목록
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab2-tab" data-bs-toggle="tab" data-bs-target="#tab2" type="button" role="tab" aria-selected="false">
+                    📊 지역 전체 데이터
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab3-tab" data-bs-toggle="tab" data-bs-target="#tab3" type="button" role="tab" aria-selected="false">
+                    🎓 학과명 검색
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab4-tab" data-bs-toggle="tab" data-bs-target="#tab4" type="button" role="tab" aria-selected="false">
+                    💼 관련직업 검색
+                </button>
+            </li>
+        </ul>
+
+        <!-- Tab Content -->
+        <div class="tab-content" id="myTabContent">
+            
+            <!-- Tab 1: University List -->
+            <div class="tab-pane fade show active" id="tab1" role="tabpanel">
+                <div class="card p-4">
+                    <h5 class="card-title mb-3" id="tab1-title">대학 목록</h5>
+                    <p class="text-muted small">선택한 지역에 위치한 대학교 목록입니다. (전문대학 제외)</p>
+                    <div id="univListContainer" class="d-flex flex-wrap gap-2">
+                        <span class="text-muted">지역을 선택하면 목록이 표시됩니다.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: Region Data -->
+            <div class="tab-pane fade" id="tab2" role="tabpanel">
+                <div class="card p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="card-title mb-0">전체 학과 정보</h5>
+                        <span class="badge bg-secondary" id="tab2-count">0건</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover table-striped table-bordered" style="font-size: 0.9rem;">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>학교명</th>
+                                    <th>학과명</th>
+                                    <th>계열</th>
+                                    <th>관련직업</th>
+                                    <th style="min-width: 150px;">특성</th>
+                                </tr>
+                            </thead>
+                            <tbody id="regionTableBody">
+                                <tr><td colspan="5" class="text-center py-4">지역을 선택해주세요.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: Department Search -->
+            <div class="tab-pane fade" id="tab3" role="tabpanel">
+                <div class="card p-4">
+                    <h5 class="card-title mb-3">학과명 키워드 검색</h5>
+                    <div class="input-group mb-4">
+                        <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                        <input type="text" id="deptSearchInput" class="form-control" placeholder="예: 컴퓨터, 간호, 경영...">
+                        <button class="btn btn-primary" id="deptSearchBtn">검색</button>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold">검색 결과</span>
+                        <span class="badge bg-primary" id="tab3-count">0건</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover table-bordered">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>학교명</th>
+                                    <th>학과명</th>
+                                    <th>계열</th>
+                                    <th>관련직업</th>
+                                </tr>
+                            </thead>
+                            <tbody id="deptTableBody">
+                                <tr><td colspan="4" class="text-center py-4">지역 선택 후 검색어를 입력하세요.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 4: Job Search -->
+            <div class="tab-pane fade" id="tab4" role="tabpanel">
+                <div class="card p-4">
+                    <h5 class="card-title mb-3">관련직업 키워드 검색</h5>
+                    <div class="input-group mb-4">
+                        <span class="input-group-text bg-white"><i class="bi bi-briefcase"></i></span>
+                        <input type="text" id="jobSearchInput" class="form-control" placeholder="예: 프로그래머, 교사, 마케터...">
+                        <button class="btn btn-primary" id="jobSearchBtn">검색</button>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold">검색 결과</span>
+                        <span class="badge bg-success" id="tab4-count">0건</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover table-bordered">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>학교명</th>
+                                    <th>학과명</th>
+                                    <th>학과 특성</th>
+                                    <th>관련직업</th>
+                                </tr>
+                            </thead>
+                            <tbody id="jobTableBody">
+                                <tr><td colspan="4" class="text-center py-4">지역 선택 후 검색어를 입력하세요.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    
+    <script>
+        // Data Storage
+        let fullData = []; // Raw rows
+        
+        // Element References
+        const els = {
+            loading: document.getElementById('loadingOverlay'),
+            fileSection: document.getElementById('fileInputSection'),
+            fileInput: document.getElementById('csvFileInput'),
+            regionSelect: document.getElementById('regionSelect'),
+            
+            // Tab 1
+            univList: document.getElementById('univListContainer'),
+            tab1Title: document.getElementById('tab1-title'),
+            
+            // Tab 2
+            regionTable: document.getElementById('regionTableBody'),
+            tab2Count: document.getElementById('tab2-count'),
+            
+            // Tab 3
+            deptInput: document.getElementById('deptSearchInput'),
+            deptBtn: document.getElementById('deptSearchBtn'),
+            deptTable: document.getElementById('deptTableBody'),
+            tab3Count: document.getElementById('tab3-count'),
+            
+            // Tab 4
+            jobInput: document.getElementById('jobSearchInput'),
+            jobBtn: document.getElementById('jobSearchBtn'),
+            jobTable: document.getElementById('jobTableBody'),
+            tab4Count: document.getElementById('tab4-count'),
+        };
+
+        // --- Initialization ---
+        window.addEventListener('DOMContentLoaded', () => {
+            fetchData('university_data.csv');
+        });
+
+        els.fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                parseCSV(file);
+            }
+        });
+
+        // --- Logic ---
+        function fetchData(path) {
+            console.log("Fetching data from:", path);
+            fetch(path)
+                .then(response => {
+                    if (!response.ok) throw new Error("Network response was not ok");
+                    return response.text();
+                })
+                .then(csvText => {
+                    console.log("File fetched. Parsing...");
+                    Papa.parse(csvText, {
+                        header: true,
+                        skipEmptyLines: true,
+                        complete: (results) => {
+                            console.log("Parsing complete. Total rows:", results.data.length);
+                            processData(results.data);
+                        },
+                        error: (err) => {
+                            console.error("PapaParse error:", err);
+                            showBackupUpload();
+                        }
+                    });
+                })
+                .catch(err => {
+                    console.error("Fetch error:", err);
+                    showBackupUpload();
+                });
+        }
+
+        function parseCSV(file) {
+            els.loading.classList.remove('hidden');
+            Papa.parse(file, {
+                header: true,
+                skipEmptyLines: true,
+                complete: (results) => {
+                    processData(results.data);
+                }
+            });
+        }
+
+        function showBackupUpload() {
+            els.loading.classList.add('hidden');
+            els.fileSection.classList.remove('hidden');
+        }
+
+        function processData(data) {
+            // Filter: 학교구분명 == '대학교'
+            // Columns: 학교구분명, 시도명, 학교명, 학과명, 관련직업명
+            fullData = data.filter(row => {
+                const type = row['학교구분명'] || '';
+                return type.includes('대학교') && !type.includes('전문대학'); // Ensure University only
+            });
+
+            console.log("Filtered University Data:", fullData.length);
+            
+            // Populate Regions
+            const regions = [...new Set(fullData.map(r => r['시도명']).filter(Boolean))].sort();
+            regions.forEach(r => {
+                const opt = document.createElement('option');
+                opt.value = r;
+                opt.textContent = r;
+                els.regionSelect.appendChild(opt);
+            });
+
+            els.loading.classList.add('hidden');
+            els.fileSection.classList.add('hidden');
+        }
+
+        // --- UI Interactions ---
+        els.regionSelect.addEventListener('change', () => {
+            const region = els.regionSelect.value;
+            updateRegionViews(region);
+            // Clear search results
+            clearSearchTabs();
+        });
+
+        // Search Listeners
+        els.deptBtn.addEventListener('click', runDeptSearch);
+        els.deptInput.addEventListener('keypress', (e) => { if(e.key === 'Enter') runDeptSearch(); });
+        
+        els.jobBtn.addEventListener('click', runJobSearch);
+        els.jobInput.addEventListener('keypress', (e) => { if(e.key === 'Enter') runJobSearch(); });
+
+        // --- Update Functions ---
+        function updateRegionViews(region) {
+            if (!region) return;
+
+            // Filter data for region
+            const regionData = fullData.filter(r => r['시도명'] === region);
+
+            // Tab 1: Unique Universities
+            const universities = [...new Set(regionData.map(r => r['학교명']))].sort();
+            els.tab1Title.textContent = `${region} 소재 대학교 (${universities.length}개교)`;
+            els.univList.innerHTML = universities.map(u => 
+                `<span class="badge bg-primary fs-6 p-2 fw-light">${u}</span>`
+            ).join('');
+
+            // Tab 2: Full Data Table (Limit to first 200 for perf, or show all if reasonable)
+            // Table can handle a few thousand rows but rendering is slow. Let's limit display.
+            const displayData = regionData.slice(0, 500); 
+            renderTable(els.regionTable, displayData, ['학교명', '학과명', '학과코드명(7대계열)', '관련직업명', '학교학과특성명']);
+            els.tab2Count.textContent = `${regionData.length}건`;
+        }
+
+        function runDeptSearch() {
+            const region = els.regionSelect.value;
+            const keyword = els.deptInput.value.trim().toLowerCase();
+            if (!region) { alert("지역을 먼저 선택해주세요."); return; }
+            if (!keyword) { alert("검색어를 입력해주세요."); return; }
+
+            const results = fullData.filter(r => 
+                r['시도명'] === region && 
+                (r['학과명'] || '').toLowerCase().includes(keyword)
+            );
+
+            renderTable(els.deptTable, results, ['학교명', '학과명', '학과코드명(7대계열)', '관련직업명']);
+            els.tab3Count.textContent = `${results.length}건`;
+        }
+
+        function runJobSearch() {
+            const region = els.regionSelect.value;
+            const keyword = els.jobInput.value.trim().toLowerCase();
+            if (!region) { alert("지역을 먼저 선택해주세요."); return; }
+            if (!keyword) { alert("검색어를 입력해주세요."); return; }
+
+            const results = fullData.filter(r => 
+                r['시도명'] === region && 
+                (r['관련직업명'] || '').toLowerCase().includes(keyword)
+            );
+
+            renderTable(els.jobTable, results, ['학교명', '학과명', '학교학과특성명', '관련직업명']);
+            els.tab4Count.textContent = `${results.length}건`;
+        }
+
+        function clearSearchTabs() {
+            els.deptInput.value = '';
+            els.deptTable.innerHTML = '<tr><td colspan="4" class="text-center py-4">검색어를 입력하여 조회하세요.</td></tr>';
+            els.tab3Count.textContent = '0건';
+
+            els.jobInput.value = '';
+            els.jobTable.innerHTML = '<tr><td colspan="4" class="text-center py-4">검색어를 입력하여 조회하세요.</td></tr>';
+            els.tab4Count.textContent = '0건';
+        }
+
+        function renderTable(tbody, data, columns) {
+            if (data.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="${columns.length}" class="text-center py-4">검색 결과가 없습니다.</td></tr>`;
+                return;
+            }
+            
+            const html = data.map(row => {
+                const tds = columns.map(col => {
+                    let val = row[col] || '-';
+                    if (val.length > 50) val = val.substring(0, 50) + '...';
+                    return `<td>${val}</td>`;
+                }).join('');
+                return `<tr>${tds}</tr>`;
+            }).join('');
+            tbody.innerHTML = html;
+        }
+
+    </script>
+</body>
+</html>
